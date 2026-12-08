@@ -3,6 +3,7 @@ api_version = "2026-07"
 [[extensions]]
 name = "t:name"
 handle = "free-rack-discount"
+uid = "145a8083-1253-18c8-1946-743e8f7743a835192163"
 type = "function"
 description = "t:description"
 

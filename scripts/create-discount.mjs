@@ -82,7 +82,9 @@ function getToken(store, clientId, clientSecret) {
       }
     });
     server.on('error', reject);
-    server.listen(PORT, '127.0.0.1', () => {
+    // '::' = dual-stack: browsers may send "localhost" to ::1 (IPv6) or 127.0.0.1.
+    server.listen({ port: PORT, host: '::', ipv6Only: false }, () => {
+      console.log(`Waiting for Shopify on ${REDIRECT_URI} (keep this terminal open).`);
       console.log('Opening Shopify in your browser to approve access. If it does not open, visit:\n' + authUrl + '\n');
       openBrowser(authUrl);
     });

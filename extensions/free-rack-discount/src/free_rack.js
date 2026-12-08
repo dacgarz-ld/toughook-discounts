@@ -5,7 +5,7 @@
 // toward the $99, and almost every hook order is already volume-discounted, so
 // hook buyers never qualified. Functions can't see other discounts' results
 // (they all run side by side), so the $99 is worked out here by re-applying the
-// hook volume tiers. KEEP HOOK_TIERS IN SYNC with the volume discounts in
+// hook volume tiers. KEEP CONFIG.hookTiers IN SYNC with the volume discounts in
 // Shopify admin (261024, 262549, 265099, 26100249, 26250499, 26500).
 
 export const CONFIG = {

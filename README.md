@@ -10,7 +10,7 @@ and has no admin UI or server.
 
 - **The $99 counts what the customer pays, after hook volume discounts.** A
   function can't see other discounts' results, so it re-applies the hook tiers
-  itself. **If the hook tiers in Shopify admin change, update `HOOK_TIERS` in
+  itself. **If the hook tiers in Shopify admin change, update `CONFIG.hookTiers` in
   `extensions/free-rack-discount/src/free_rack.js` and redeploy.**
 
   | Hooks in cart | Off | Shopify discount |

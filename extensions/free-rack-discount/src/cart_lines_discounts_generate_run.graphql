@@ -1,0 +1,32 @@
+query CartInput {
+  cart {
+    buyerIdentity {
+      customer {
+        # Already claimed their free rack (tag added by the Shopify Flow)
+        hasAnyTag(tags: ["free-rack-claimed"])
+      }
+    }
+    lines {
+      id
+      quantity
+      cost {
+        amountPerQuantity {
+          amount
+        }
+      }
+      merchandise {
+        __typename
+        ... on ProductVariant {
+          id
+          product {
+            # "Individual Coat Hanging Hooks" — the collection the hook volume tiers count
+            inAnyCollection(ids: ["gid://shopify/Collection/405963505904"])
+          }
+        }
+      }
+    }
+  }
+  discount {
+    discountClasses
+  }
+}

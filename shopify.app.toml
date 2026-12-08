@@ -1,0 +1,19 @@
+# Private app for the Toughook USA store: holds discount functions only (no
+# admin UI, no web server). `shopify app config link` fills in client_id.
+client_id = ""
+name = "Toughook Discounts"
+application_url = "https://shopify.dev/apps/default-app-home"
+embedded = true
+
+[access_scopes]
+scopes = "write_discounts"
+
+[auth]
+redirect_urls = ["https://shopify.dev/apps/default-app-home/api/auth"]
+
+[webhooks]
+api_version = "2026-07"
+
+[build]
+automatically_update_urls_on_dev = false
+include_config_on_deploy = true

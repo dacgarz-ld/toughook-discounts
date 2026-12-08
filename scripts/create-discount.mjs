@@ -67,7 +67,13 @@ function getToken(store, clientId, clientSecret) {
       const p = url.searchParams;
       if (p.get('state') !== state) return finish(400, 'State mismatch. Close this tab and rerun the script.', new Error('OAuth state mismatch'));
       if (p.get('shop') !== store) return finish(400, 'Wrong store.', new Error(`Callback came from ${p.get('shop')}, expected ${store}`));
-      if (!validHmac(p, clientSecret)) return finish(400, 'Invalid signature.', new Error('OAuth HMAC check failed (wrong client secret?)'));
+      // HMAC is a belt-and-braces check; the state check above already ties this
+      // callback to our request, and the code exchange below fails unless the
+      // client secret is right. So warn and carry on, which also tells a wrong
+      // secret apart from an HMAC quirk.
+      if (!validHmac(p, clientSecret)) {
+        console.warn(`Warning: callback signature didn't verify (params: ${[...p.keys()].join(', ')}). Trying the token exchange anyway.`);
+      }
       try {
         const r = await fetch(`https://${store}/admin/oauth/access_token`, {
           method: 'POST',

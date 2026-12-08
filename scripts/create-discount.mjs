@@ -78,7 +78,8 @@ function getToken(store, clientId, clientSecret) {
         const r = await fetch(`https://${store}/admin/oauth/access_token`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-          body: JSON.stringify({ client_id: clientId, client_secret: clientSecret, code: p.get('code') }),
+          // expiring: 1 = expiring offline token; the Admin API no longer accepts non-expiring ones.
+          body: JSON.stringify({ client_id: clientId, client_secret: clientSecret, code: p.get('code'), expiring: 1 }),
         });
         const text = await r.text();
         if (!r.ok) return finish(500, 'Token exchange failed. See the terminal.', new Error(`Token exchange failed: ${r.status} ${text.slice(0, 300)}`));

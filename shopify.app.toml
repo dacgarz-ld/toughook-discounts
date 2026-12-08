@@ -10,7 +10,11 @@ embedded = true
 scopes = "write_discounts"
 
 [auth]
-redirect_urls = [ "https://shopify.dev/apps/default-app-home/api/auth" ]
+# localhost: scripts/create-discount.mjs catches the OAuth redirect here
+redirect_urls = [
+  "https://shopify.dev/apps/default-app-home/api/auth",
+  "http://localhost:3457/callback"
+]
 
 [webhooks]
 api_version = "2027-01"

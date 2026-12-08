@@ -9,13 +9,85 @@
 //     node scripts/create-discount.mjs           # creates it
 //
 // Client ID / secret: Dev Dashboard → Toughook Discounts → Settings. Set them
-// in the terminal only; don't save them in this repo. The store enforces an IP
-// allowlist for this app, so run it from an allowlisted machine.
+// in the terminal only; don't save them in this repo.
+//
+// Login: the app lives in the Lightdrop org and the store in Toughook's, so
+// the client-credentials grant is refused (shop_not_permitted). Instead this
+// runs the standard OAuth flow: it opens Shopify in your browser, catches the
+// redirect on http://localhost:3457/callback (listed in shopify.app.toml), and
+// trades the code for a token. The store enforces this app's IP allowlist, so
+// run it from an allowlisted machine.
 //
 // Uses process.exitCode, never process.exit(): exiting while fetch connections
 // are still closing crashes Node on Windows (libuv "UV_HANDLE_CLOSING" assert).
 
+import { createServer } from 'node:http';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { exec } from 'node:child_process';
+
 const API = '2025-10';
+const PORT = 3457;
+const REDIRECT_URI = `http://localhost:${PORT}/callback`;
+
+function openBrowser(url) {
+  const cmd = process.platform === 'win32' ? `start "" "${url}"` : process.platform === 'darwin' ? `open "${url}"` : `xdg-open "${url}"`;
+  exec(cmd, () => {});
+}
+
+function validHmac(params, secret) {
+  const given = params.get('hmac') || '';
+  const message = [...params.entries()]
+    .filter(([k]) => k !== 'hmac' && k !== 'signature')
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([k, v]) => `${k}=${v}`)
+    .join('&');
+  const expected = createHmac('sha256', secret).update(message).digest('hex');
+  return given.length === expected.length && timingSafeEqual(Buffer.from(given), Buffer.from(expected));
+}
+
+/** Runs the OAuth authorization-code flow and resolves with an access token. */
+function getToken(store, clientId, clientSecret) {
+  const state = randomBytes(16).toString('hex');
+  const authUrl = `https://${store}/admin/oauth/authorize?` + new URLSearchParams({
+    client_id: clientId,
+    scope: 'write_discounts',
+    redirect_uri: REDIRECT_URI,
+    state,
+  });
+
+  return new Promise((resolve, reject) => {
+    const server = createServer(async (req, res) => {
+      const url = new URL(req.url, REDIRECT_URI);
+      if (url.pathname !== '/callback') { res.writeHead(404).end(); return; }
+      const finish = (status, msg, err, token) => {
+        res.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8', Connection: 'close' }).end(msg);
+        server.close();
+        err ? reject(err) : resolve(token);
+      };
+      const p = url.searchParams;
+      if (p.get('state') !== state) return finish(400, 'State mismatch. Close this tab and rerun the script.', new Error('OAuth state mismatch'));
+      if (p.get('shop') !== store) return finish(400, 'Wrong store.', new Error(`Callback came from ${p.get('shop')}, expected ${store}`));
+      if (!validHmac(p, clientSecret)) return finish(400, 'Invalid signature.', new Error('OAuth HMAC check failed (wrong client secret?)'));
+      try {
+        const r = await fetch(`https://${store}/admin/oauth/access_token`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ client_id: clientId, client_secret: clientSecret, code: p.get('code') }),
+        });
+        const text = await r.text();
+        if (!r.ok) return finish(500, 'Token exchange failed. See the terminal.', new Error(`Token exchange failed: ${r.status} ${text.slice(0, 300)}`));
+        finish(200, 'Approved. You can close this tab and go back to the terminal.', null, JSON.parse(text).access_token);
+      } catch (e) {
+        finish(500, 'Token exchange failed. See the terminal.', e);
+      }
+    });
+    server.on('error', reject);
+    server.listen(PORT, '127.0.0.1', () => {
+      console.log('Opening Shopify in your browser to approve access. If it does not open, visit:\n' + authUrl + '\n');
+      openBrowser(authUrl);
+    });
+  });
+}
 
 async function main() {
   const { SHOPIFY_STORE: store, SHOPIFY_CLIENT_ID: clientId, SHOPIFY_CLIENT_SECRET: clientSecret } = process.env;
@@ -24,16 +96,8 @@ async function main() {
     return 1;
   }
 
-  const tokenRes = await fetch(`https://${store}/admin/oauth/access_token`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ grant_type: 'client_credentials', client_id: clientId, client_secret: clientSecret }),
-  });
-  if (!tokenRes.ok) {
-    console.error('Token request failed:', tokenRes.status, await tokenRes.text());
-    return 1;
-  }
-  const { access_token: token } = await tokenRes.json();
+  const token = await getToken(store, clientId, clientSecret);
+  console.log('Got an access token.');
 
   const gql = async (query, variables) => {
     const res = await fetch(`https://${store}/admin/api/${API}/graphql.json`, {
@@ -41,7 +105,9 @@ async function main() {
       headers: { 'Content-Type': 'application/json', 'X-Shopify-Access-Token': token },
       body: JSON.stringify({ query, variables }),
     });
-    const json = await res.json();
+    const text = await res.text();
+    let json;
+    try { json = JSON.parse(text); } catch { throw new Error(`Admin API ${res.status}: ${text.slice(0, 300)}`); }
     if (json.errors) throw new Error(JSON.stringify(json.errors, null, 2));
     return json.data;
   };
